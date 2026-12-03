@@ -73,6 +73,39 @@ variable "blocked_headers" {
   default = null
 }
 
+variable "header_presence_rules" {
+  description = "Rules that match requests carrying any of the given headers, whatever the value (empty values included), optionally only on a URI path. See the README section 'Header presence rules'. Each rule applies its action and adds the label 'name' (awswaf:<account_id>:webacl:<waf_name>:<name>)."
+  type = list(object({
+    name              = string
+    priority          = number
+    headers           = list(string)                 # header names, letters, digits, '-' and '_' only. Matched case-insensitively
+    action            = optional(string, "count")    # possible actions: count, block, captcha, challenge
+    immunity_seconds  = optional(number, 300)        # only used if action is captcha. Challenge immunity is set web ACL wide with var.challenge_immunity_seconds
+    oversize_handling = optional(string, "NO_MATCH") # MATCH or NO_MATCH: result when the request headers are too large for WAF to inspect (over 8 KB or 200 headers)
+    uri_path = optional(object({                     # null: any path
+      search_string         = string
+      positional_constraint = optional(string, "CONTAINS") # possible values: EXACTLY, STARTS_WITH, ENDS_WITH, CONTAINS, CONTAINS_WORD
+    }))
+  }))
+  default = []
+  validation {
+    condition     = alltrue([for r in var.header_presence_rules : contains(["count", "block", "captcha", "challenge"], r.action)])
+    error_message = "header_presence_rules[*].action must be count, block, captcha or challenge."
+  }
+  validation {
+    condition     = alltrue([for r in var.header_presence_rules : length(r.headers) > 0 && alltrue([for h in r.headers : can(regex("^[A-Za-z0-9_-]+$", h))])])
+    error_message = "header_presence_rules[*].headers must contain at least one header, with letters, digits, '-' and '_' only."
+  }
+  validation {
+    condition     = alltrue([for r in var.header_presence_rules : contains(["MATCH", "NO_MATCH"], r.oversize_handling)])
+    error_message = "header_presence_rules[*].oversize_handling must be MATCH or NO_MATCH."
+  }
+  validation {
+    condition     = alltrue([for r in var.header_presence_rules : r.uri_path == null || contains(["EXACTLY", "STARTS_WITH", "ENDS_WITH", "CONTAINS", "CONTAINS_WORD"], try(r.uri_path.positional_constraint, ""))])
+    error_message = "header_presence_rules[*].uri_path.positional_constraint must be one of: EXACTLY, STARTS_WITH, ENDS_WITH, CONTAINS, CONTAINS_WORD."
+  }
+}
+
 variable "aws_managed_rule_groups" {
   description = "AWS Managed Rule Groups counting and labeling requests. The labels applied by these groups can be specified in aws_managed_rule_labels to rate limit requests. Available groups are described here https://docs.aws.amazon.com/waf/latest/developerguide/aws-managed-rule-groups-list.html. Not applicable for var.waf_scope = REGIONAL"
   type = list(object({
@@ -147,7 +180,7 @@ variable "country_rates" {
     name                  = string
     limit                 = number
     priority              = number
-    action                = optional(string, "block") # possible actions: block, captcha, challenge
+    action                = optional(string, "block") # possible actions: block, captcha, challenge, count
     immunity_seconds      = optional(number, 300)     # only used if action is captcha. Challenge immunity is set web ACL wide with var.challenge_immunity_seconds
     evaluation_window_sec = optional(number, 300)
     country_codes         = set(string)
@@ -173,6 +206,10 @@ variable "country_rates" {
   #   }
   # ]
   validation {
+    condition     = alltrue([for r in var.country_rates : contains(["block", "captcha", "challenge", "count"], r.action)])
+    error_message = "country_rates[*].action must be one of block, captcha, challenge or count."
+  }
+  validation {
     condition     = alltrue([for r in var.country_rates : contains([60, 120, 300, 600], r.evaluation_window_sec)])
     error_message = "country_rates[*].evaluation_window_sec must be one of 60, 120, 300 or 600."
   }
@@ -184,8 +221,13 @@ variable "everybody_else_config" {
     limit                 = optional(number, 0)
     priority              = optional(number, 80)
     evaluation_window_sec = optional(number, 300)
+    action                = optional(string, "block") # possible actions: block, count
   })
   default = {}
+  validation {
+    condition     = contains(["block", "count"], var.everybody_else_config.action)
+    error_message = "everybody_else_config.action must be block or count."
+  }
   validation {
     condition     = contains([60, 120, 300, 600], var.everybody_else_config.evaluation_window_sec)
     error_message = "everybody_else_config.evaluation_window_sec must be one of 60, 120, 300 or 600."
@@ -208,8 +250,13 @@ variable "limit_search_requests_by_countries" {
     priority              = optional(number, 2)
     limit                 = optional(number, 100)
     evaluation_window_sec = optional(number, 300)
+    action                = optional(string, "block") # possible actions: block, count
     country_codes         = set(string)
   })
+  validation {
+    condition     = contains(["block", "count"], var.limit_search_requests_by_countries.action)
+    error_message = "limit_search_requests_by_countries.action must be block or count."
+  }
   validation {
     condition     = contains([60, 120, 300, 600], var.limit_search_requests_by_countries.evaluation_window_sec)
     error_message = "limit_search_requests_by_countries.evaluation_window_sec must be one of 60, 120, 300 or 600."

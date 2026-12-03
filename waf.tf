@@ -129,6 +129,109 @@ resource "aws_wafv2_web_acl" "waf" {
   }
 
   dynamic "rule" {
+    for_each = { for r in var.header_presence_rules : r.name => r }
+    content {
+      name     = "${var.waf_name}_${rule.value.name}"
+      priority = rule.value.priority
+      action {
+        dynamic "count" {
+          for_each = rule.value.action == "count" ? [1] : []
+          content {}
+        }
+        dynamic "block" {
+          for_each = rule.value.action == "block" ? [1] : []
+          content {}
+        }
+        dynamic "captcha" {
+          for_each = rule.value.action == "captcha" ? [1] : []
+          content {}
+        }
+        dynamic "challenge" {
+          for_each = rule.value.action == "challenge" ? [1] : []
+          content {}
+        }
+      }
+      dynamic "captcha_config" {
+        for_each = rule.value.action == "captcha" ? [1] : []
+        content {
+          immunity_time_property {
+            immunity_time = rule.value.immunity_seconds
+          }
+        }
+      }
+      rule_label {
+        name = rule.value.name
+      }
+      statement {
+        dynamic "regex_match_statement" {
+          for_each = rule.value.uri_path == null ? [1] : []
+          content {
+            regex_string = "^(${join("|", [for h in rule.value.headers : lower(h)])})$"
+            field_to_match {
+              headers {
+                match_pattern {
+                  included_headers = [for h in rule.value.headers : lower(h)]
+                }
+                match_scope       = "KEY"
+                oversize_handling = rule.value.oversize_handling
+              }
+            }
+            text_transformation {
+              priority = 0
+              type     = "LOWERCASE"
+            }
+          }
+        }
+        dynamic "and_statement" {
+          for_each = rule.value.uri_path != null ? [1] : []
+          content {
+            statement {
+              regex_match_statement {
+                regex_string = "^(${join("|", [for h in rule.value.headers : lower(h)])})$"
+                field_to_match {
+                  headers {
+                    match_pattern {
+                      included_headers = [for h in rule.value.headers : lower(h)]
+                    }
+                    match_scope       = "KEY"
+                    oversize_handling = rule.value.oversize_handling
+                  }
+                }
+                text_transformation {
+                  priority = 0
+                  type     = "LOWERCASE"
+                }
+              }
+            }
+            statement {
+              byte_match_statement {
+                positional_constraint = rule.value.uri_path.positional_constraint
+                search_string         = lower(rule.value.uri_path.search_string)
+                field_to_match {
+                  uri_path {}
+                }
+                text_transformation {
+                  priority = 0
+                  type     = "URL_DECODE"
+                }
+                text_transformation {
+                  priority = 1
+                  type     = "LOWERCASE"
+                }
+              }
+            }
+          }
+        }
+      }
+      visibility_config {
+        cloudwatch_metrics_enabled = true
+        metric_name                = "${var.waf_name}_${rule.value.name}"
+        sampled_requests_enabled   = true
+      }
+    }
+  }
+
+  dynamic "rule" {
     for_each = length(var.ip_whitelisting) == 0 ? [] : [1]
     content {
       name     = "${var.waf_name}_whitelist_group"
@@ -155,10 +258,17 @@ resource "aws_wafv2_web_acl" "waf" {
       name     = "${var.waf_name}_limit_search_requests_by_countries"
       priority = var.limit_search_requests_by_countries.priority
       action {
-        block {
-          custom_response {
-            custom_response_body_key = local.rate_limit_response_key
-            response_code            = 429
+        dynamic "count" {
+          for_each = var.limit_search_requests_by_countries.action == "count" ? [1] : []
+          content {}
+        }
+        dynamic "block" {
+          for_each = var.limit_search_requests_by_countries.action == "block" ? [1] : []
+          content {
+            custom_response {
+              custom_response_body_key = local.rate_limit_response_key
+              response_code            = 429
+            }
           }
         }
       }
@@ -628,10 +738,17 @@ resource "aws_wafv2_web_acl" "waf" {
       name     = "${var.waf_name}_Everybody_else"
       priority = var.everybody_else_config.priority
       action {
-        block {
-          custom_response {
-            custom_response_body_key = local.rate_limit_response_key
-            response_code            = 429
+        dynamic "count" {
+          for_each = var.everybody_else_config.action == "count" ? [1] : []
+          content {}
+        }
+        dynamic "block" {
+          for_each = var.everybody_else_config.action == "block" ? [1] : []
+          content {
+            custom_response {
+              custom_response_body_key = local.rate_limit_response_key
+              response_code            = 429
+            }
           }
         }
       }
@@ -826,6 +943,10 @@ resource "aws_wafv2_rule_group" "country_rate_rules" {
         }
         dynamic "challenge" {
           for_each = rule.value.action == "challenge" ? [1] : []
+          content {}
+        }
+        dynamic "count" {
+          for_each = rule.value.action == "count" ? [1] : []
           content {}
         }
       }

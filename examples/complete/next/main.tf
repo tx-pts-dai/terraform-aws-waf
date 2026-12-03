@@ -104,6 +104,22 @@ module "waf" {
       },
     ]
   }
+  header_presence_rules = [
+    {
+      name     = "premium_access"
+      priority = 46
+      headers  = ["X-Premium-Access"]
+      action   = "count"
+    },
+    {
+      name              = "premium_access_content"
+      priority          = 47
+      headers           = ["X-Premium-Access", "X-Other-Access"]
+      action            = "block"
+      oversize_handling = "MATCH"
+      uri_path          = { search_string = "/content/" }
+    }
+  ]
   whitelisted_headers = {
     headers = {
       "MyCustomHeader"  = "Lighthouse"
@@ -154,6 +170,7 @@ module "waf" {
       name          = "Group_2-DE_AT_FR"
       limit         = 4000
       country_codes = ["AT", "FR", "DE"]
+      action        = "count"
       priority      = 71
     },
     {
@@ -196,6 +213,7 @@ module "waf" {
   limit_search_requests_by_countries = {
     limit                 = 100
     evaluation_window_sec = 60
+    action                = "count"
     country_codes         = ["CH"]
   }
   everybody_else_config = { limit = 0 }
