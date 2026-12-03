@@ -9,6 +9,11 @@ locals {
   )
 
 
+  header_presence_rules = { for r in var.header_presence_rules : r.name => {
+    headers      = [for h in r.headers : lower(h)]
+    regex_string = "^(${join("|", [for h in r.headers : lower(h)])})$"
+  } }
+
   rate_limit_response_key = "rate-limit-error"
   custom_response_body    = <<MULTILINE
       <div style="font-family: Arial, sans-serif;text-align: center; padding: 50px; background-color: #f4f4f4;">
@@ -166,11 +171,11 @@ resource "aws_wafv2_web_acl" "waf" {
         dynamic "regex_match_statement" {
           for_each = rule.value.uri_path == null ? [1] : []
           content {
-            regex_string = "^(${join("|", [for h in rule.value.headers : lower(h)])})$"
+            regex_string = local.header_presence_rules[rule.value.name].regex_string
             field_to_match {
               headers {
                 match_pattern {
-                  included_headers = [for h in rule.value.headers : lower(h)]
+                  included_headers = local.header_presence_rules[rule.value.name].headers
                 }
                 match_scope       = "KEY"
                 oversize_handling = rule.value.oversize_handling
@@ -187,11 +192,11 @@ resource "aws_wafv2_web_acl" "waf" {
           content {
             statement {
               regex_match_statement {
-                regex_string = "^(${join("|", [for h in rule.value.headers : lower(h)])})$"
+                regex_string = local.header_presence_rules[rule.value.name].regex_string
                 field_to_match {
                   headers {
                     match_pattern {
-                      included_headers = [for h in rule.value.headers : lower(h)]
+                      included_headers = local.header_presence_rules[rule.value.name].headers
                     }
                     match_scope       = "KEY"
                     oversize_handling = rule.value.oversize_handling

@@ -78,7 +78,7 @@ variable "header_presence_rules" {
   type = list(object({
     name              = string
     priority          = number
-    headers           = list(string)                 # header names, letters, digits, '-' and '_' only. Matched case-insensitively
+    headers           = list(string)                 # header names, 1-64 characters, letters, digits, '-' and '_' only. Matched case-insensitively
     action            = optional(string, "count")    # possible actions: count, block, captcha, challenge
     immunity_seconds  = optional(number, 300)        # only used if action is captcha. Challenge immunity is set web ACL wide with var.challenge_immunity_seconds
     oversize_handling = optional(string, "NO_MATCH") # MATCH or NO_MATCH: result when the request headers are too large for WAF to inspect (over 8 KB or 200 headers)
@@ -93,8 +93,12 @@ variable "header_presence_rules" {
     error_message = "header_presence_rules[*].action must be count, block, captcha or challenge."
   }
   validation {
-    condition     = alltrue([for r in var.header_presence_rules : length(r.headers) > 0 && alltrue([for h in r.headers : can(regex("^[A-Za-z0-9_-]+$", h))])])
-    error_message = "header_presence_rules[*].headers must contain at least one header, with letters, digits, '-' and '_' only."
+    condition     = alltrue([for r in var.header_presence_rules : length(r.headers) > 0 && alltrue([for h in r.headers : can(regex("^[A-Za-z0-9_-]{1,64}$", h))])])
+    error_message = "header_presence_rules[*].headers must contain at least one header, each 1 to 64 characters long with letters, digits, '-' and '_' only."
+  }
+  validation {
+    condition     = alltrue([for r in var.header_presence_rules : can(regex("^[A-Za-z0-9_-]+$", r.name))])
+    error_message = "header_presence_rules[*].name is used as WAF label and must contain letters, digits, '-' and '_' only."
   }
   validation {
     condition     = alltrue([for r in var.header_presence_rules : contains(["MATCH", "NO_MATCH"], r.oversize_handling)])
