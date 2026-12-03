@@ -1,5 +1,12 @@
 # Changelog
 
+## [10.2.0]
+
+### Added
+
+- `header_presence_rules`: rules that match requests carrying any of the given headers (any value, empty included), optionally only on a URI path (`uri_path`, URL-decoded and lowercased), with action `count` (default), `block`, `captcha` (with `immunity_seconds`, default 300) or `challenge`, and `oversize_handling` (`NO_MATCH` default, or `MATCH`). Each rule adds the label `name` (`awswaf:<account_id>:webacl:<waf_name>:<name>`), e.g. to filter WAF logs. Requests allowed by the whitelist are not matched.
+- `count` action for `country_rates`, `everybody_else_config` and `limit_search_requests_by_countries`, so the rate limits can be observed before they block. The default stays `block`.
+
 ## [10.1.0]
 
 ### Added
