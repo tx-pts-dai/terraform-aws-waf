@@ -14,6 +14,7 @@ concurrency:
 
 jobs:
   release:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -23,3 +24,33 @@ jobs:
         id: release
         with:
           tag-prefix: v
+
+  prerelease:
+    if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: DND-IT/tamci/actions/release@v0
+        id: next
+        with:
+          tag-prefix: v
+          dry-run: true
+      - name: Publish pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SKIPPED: ${{ steps.next.outputs.skipped }}
+          VERSION: ${{ steps.next.outputs.version }}
+          CHANGELOG: ${{ steps.next.outputs.changelog }}
+          BRANCH: ${{ github.ref_name }}
+          RUN: ${{ github.run_number }}
+        run: |
+          if [ "$SKIPPED" = "true" ]; then
+            echo "No \`feat\`, \`fix\`, \`perf\` or \`revert\` commits since the last release: nothing to pre-release." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          slug=$(printf '%s' "$BRANCH" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9' '-' | sed -E 's/-+/-/g; s/^-//; s/-$//')
+          tag="v${VERSION}-${slug}.${RUN}"
+          printf '%s\n' "$CHANGELOG" | gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "$tag" --notes-file -
+          echo "Published pre-release \`$tag\`. Use it with \`version = \"${tag#v}\"\`." >> "$GITHUB_STEP_SUMMARY"

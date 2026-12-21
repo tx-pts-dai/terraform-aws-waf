@@ -8,6 +8,10 @@
 - The commit title that lands on `main` sets the bump: `feat!:` or a `BREAKING CHANGE:`
   footer is major, `feat:` minor, `fix:`/`perf:`/`revert:` patch. `chore:`, `docs:`, `ci:`,
   `refactor:`, `test:`, `style:` and `build:` don't release.
+- Running the workflow by hand from another branch publishes a pre-release instead:
+  tag `v<next version>-<branch>.<run number>`, e.g. `v10.4.0-feat-new-rule.57`. Pin it
+  with an exact `version = "10.4.0-feat-new-rule.57"`; Terraform never picks a
+  pre-release through a range constraint.
 - `CHANGELOG.md` is written by hand and not touched by the workflow. Add the entry for
   the version the PR will produce in the same PR.
 
