@@ -1,16 +1,25 @@
-name: Release on tag
+name: release
 
-# Tag should have the same version as in the `setup.py`
 on:
   push:
-    tags:
-      - "v*.*.*"
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   release:
-    uses: DND-IT/github-workflows/.github/workflows/gh-release.yaml@v2.5.1
-    with:
-      tag: ${{ github.ref_name }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: DND-IT/tamci/actions/release@v0
+        id: release
+        with:
+          tag-prefix: v
