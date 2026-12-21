@@ -286,6 +286,7 @@ No modules.
 | Name | Description |
 | ---- | ----------- |
 | <a name="output_application_integration_url"></a> [application\_integration\_url](#output\_application\_integration\_url) | URL of the AWS WAF JavaScript SDK integration for this web ACL, used by clients to acquire challenge tokens |
+| <a name="output_blocklist_ip_set_ids"></a> [blocklist\_ip\_set\_ids](#output\_blocklist\_ip\_set\_ids) | Map of IP set name to ID created for var.ip\_blocking |
 | <a name="output_ip_set_ids"></a> [ip\_set\_ids](#output\_ip\_set\_ids) | Map of IP set name to ID created for the WAF |
 | <a name="output_web_acl_arn"></a> [web\_acl\_arn](#output\_web\_acl\_arn) | Web ACL arn |
 | <a name="output_web_acl_id"></a> [web\_acl\_id](#output\_web\_acl\_id) | WAF arn used with the cloudfront |

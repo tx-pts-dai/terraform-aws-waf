@@ -53,15 +53,16 @@ variable "ip_blocking" {
     priority           = number
   }))
   validation {
-    condition = alltrue(
-      [for item in var.ip_blocking :
-        (
-          item.ip_address_version == "IPV4" || item.ip_address_version == "IPV6") && (
-          item.ip_address_version == "IPV6" && alltrue([for ip in item.ips : can(regex("^[0-9a-fA-F:]*/\\d{1,3}", ip))]) ||
-          item.ip_address_version == "IPV4" && alltrue([for ip in item.ips : can(regex("^\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}/\\d{1,2}", ip))])
-      )]
-    )
-    error_message = "var.ip_blocking.ip_address_version must be either IPV4 or IPV6 with mask. Example: ['1.1.1.1/32'] for IPV4 and ['2001:db8::/32'] for IPV6"
+    condition     = alltrue([for item in var.ip_blocking : contains(["IPV4", "IPV6"], item.ip_address_version)])
+    error_message = "ip_blocking[*].ip_address_version must be IPV4 or IPV6."
+  }
+  validation {
+    condition = alltrue(flatten([
+      for item in var.ip_blocking : [
+        for ip in item.ips : can(cidrhost(ip, 0)) && !can(regex("/0+$", ip)) && can(regex(":", ip)) == (item.ip_address_version == "IPV6")
+      ]
+    ]))
+    error_message = "ip_blocking[*].ips must be valid CIDRs of the entry's ip_address_version with a mask of at least 1, e.g. '192.0.2.10/32' for IPV4 and '2001:db8::/32' for IPV6. A mask of 0 would block every request."
   }
 }
 
