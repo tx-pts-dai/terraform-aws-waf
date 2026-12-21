@@ -94,6 +94,13 @@ module "waf" {
   waf_name        = local.name_prefix
   waf_scope       = "CLOUDFRONT"
   ip_whitelisting = local.ip_whitelisting
+  ip_blocking = {
+    "scanners" = {
+      ip_address_version = "IPV4"
+      ips                = ["192.0.2.10/32"]
+      priority           = 5
+    }
+  }
   blocked_headers = {
     priority = 0
     rules = [

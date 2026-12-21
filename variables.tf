@@ -44,6 +44,27 @@ variable "ip_whitelisting" {
   }
 }
 
+variable "ip_blocking" {
+  description = "Map of IP lists to block. Each entry creates an IP set and one block rule in the Web ACL at its 'priority', which must not conflict with any other rule priority. With a priority value below 'whitelist_group_priority' the IPs are blocked even when they are whitelisted; above it the whitelist wins. See the README section 'IP blocking'."
+  default     = {}
+  type = map(object({
+    ips                = list(string)
+    ip_address_version = string # possible values: IPV4, IPV6
+    priority           = number
+  }))
+  validation {
+    condition = alltrue(
+      [for item in var.ip_blocking :
+        (
+          item.ip_address_version == "IPV4" || item.ip_address_version == "IPV6") && (
+          item.ip_address_version == "IPV6" && alltrue([for ip in item.ips : can(regex("^[0-9a-fA-F:]*/\\d{1,3}", ip))]) ||
+          item.ip_address_version == "IPV4" && alltrue([for ip in item.ips : can(regex("^\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}/\\d{1,2}", ip))])
+      )]
+    )
+    error_message = "var.ip_blocking.ip_address_version must be either IPV4 or IPV6 with mask. Example: ['1.1.1.1/32'] for IPV4 and ['2001:db8::/32'] for IPV6"
+  }
+}
+
 variable "whitelist_group_priority" {
   description = "Priority of the whitelist rule group rule in the WAF ACL. Must not conflict with any other rule priority."
   type        = number
