@@ -1,5 +1,11 @@
 # Changelog
 
+## [10.3.0]
+
+### Added
+
+- `ip_blocking`: map of IP lists to block. Each entry creates an IP set and one block rule in the Web ACL at its `priority`. With a priority value above `whitelist_group_priority` the whitelist wins; below it the block wins. A mask of 0 is rejected, so a typo cannot block every request. The IP sets are in the new `blocklist_ip_set_ids` output; `ip_set_ids` keeps listing the whitelist sets only.
+
 ## [10.2.0]
 
 ### Added

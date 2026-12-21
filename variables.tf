@@ -44,6 +44,28 @@ variable "ip_whitelisting" {
   }
 }
 
+variable "ip_blocking" {
+  description = "Map of IP lists to block. Each entry creates an IP set and one block rule in the Web ACL at its 'priority', which must not conflict with any other rule priority. With a priority value below 'whitelist_group_priority' the IPs are blocked even when they are whitelisted; above it the whitelist wins. See the README section 'IP blocking'."
+  default     = {}
+  type = map(object({
+    ips                = list(string)
+    ip_address_version = string # possible values: IPV4, IPV6
+    priority           = number
+  }))
+  validation {
+    condition     = alltrue([for item in var.ip_blocking : contains(["IPV4", "IPV6"], item.ip_address_version)])
+    error_message = "ip_blocking[*].ip_address_version must be IPV4 or IPV6."
+  }
+  validation {
+    condition = alltrue(flatten([
+      for item in var.ip_blocking : [
+        for ip in item.ips : can(cidrhost(ip, 0)) && !can(regex("/0+$", ip)) && can(regex(":", ip)) == (item.ip_address_version == "IPV6")
+      ]
+    ]))
+    error_message = "ip_blocking[*].ips must be valid CIDRs of the entry's ip_address_version with a mask of at least 1, e.g. '192.0.2.10/32' for IPV4 and '2001:db8::/32' for IPV6. A mask of 0 would block every request."
+  }
+}
+
 variable "whitelist_group_priority" {
   description = "Priority of the whitelist rule group rule in the WAF ACL. Must not conflict with any other rule priority."
   type        = number

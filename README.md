@@ -12,6 +12,7 @@ It's designed to propose the following rules:
 |---|---|---|
 | `var.blocked_headers.priority` (0) | block_based_on_headers | |
 | `var.whitelist_group_priority` (1) | whitelist_group | Whitelists bots by downloading IP lists on apply based on `var.google_whitelist_config`, `var.parsely_whitelist_config`, `var.k6_whitelist_config`. Also whitelists custom IP lists defined in `var.ip_whitelisting` |
+| defined in `var.ip_blocking[*].priority` | blocklist_<key> | Blocks the IPs of each entry in `var.ip_blocking`. See below |
 | `var.limit_search_requests_by_countries.priority` (2) | limit_search_requests_by_countries | Rate limits requests to path `/search` by country. Action `block` (default) or `count` |
 | defined in `var.allow_uri_path_string[*].priority` | allow_uri_path_string | Whitelists requests by URI path. Matching requests are immediately allowed and skip all higher-priority-value rules. Set the priority low enough to take precedence over the rate-limiting rules you want to bypass |
 | defined in `var.block_uri_path_string[*].priority` | block_uri_path_string | |
@@ -34,6 +35,24 @@ It's designed to propose the following rules:
 Challenges (the Anti-DDoS silent challenge and `challenge` rule actions) set an `aws-waf-token` cookie that is only valid for the host that issued it. When one web ACL protects several sites, set `var.token_domains` to the apex domains so a token is accepted across their subdomains, and `var.challenge_immunity_seconds` to control how long a solved challenge stays valid (AWS default: 300 seconds).
 
 Rate-based rules accept an `evaluation_window_sec` (60, 120, 300 or 600, default 300). Shorter windows react faster to floods.
+
+## IP blocking
+
+Each entry in `var.ip_blocking` creates an IP set named `<waf_name>_blocklist_<key>` and one block rule with the same name in the Web ACL, at the entry's `priority`.
+
+```hcl
+ip_blocking = {
+  scanners = {
+    ip_address_version = "IPV4"
+    ips                = ["192.0.2.10/32"]
+    priority           = 5
+  }
+}
+```
+
+- The priority decides who wins against the whitelist. With a value above `var.whitelist_group_priority` (default 1), a whitelisted IP is allowed before the block rule sees it. With a value below it, the IP is blocked even when it is whitelisted. Priority 0 is the default of `blocked_headers`, so when both are used, raise `whitelist_group_priority` to make room.
+- An IP set holds one address version, so IPv4 and IPv6 addresses need separate entries.
+- With `waf_scope = "REGIONAL"` the rule matches any address in `X-Forwarded-For` (see "REGIONAL waf notes"). A request without that header is not evaluated by the rule, and a malformed header does not match.
 
 ## Country aggregate rules
 
@@ -221,6 +240,7 @@ No modules.
 
 | Name | Type |
 | ---- | ---- |
+| [aws_wafv2_ip_set.blocklist](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/wafv2_ip_set) | resource |
 | [aws_wafv2_ip_set.whitelist](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/wafv2_ip_set) | resource |
 | [aws_wafv2_regex_pattern_set.string](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/wafv2_regex_pattern_set) | resource |
 | [aws_wafv2_rule_group.aws_managed_rule_labels](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/wafv2_rule_group) | resource |
@@ -250,6 +270,7 @@ No modules.
 | <a name="input_country_rates"></a> [country\_rates](#input\_country\_rates) | List of limits for groups of countries. | <pre>list(object({<br/>    name                  = string<br/>    limit                 = number<br/>    priority              = number<br/>    action                = optional(string, "block") # possible actions: block, captcha, challenge, count<br/>    immunity_seconds      = optional(number, 300)     # only used if action is captcha. Challenge immunity is set web ACL wide with var.challenge_immunity_seconds<br/>    evaluation_window_sec = optional(number, 300)<br/>    country_codes         = set(string)<br/>  }))</pre> | `[]` | no |
 | <a name="input_everybody_else_config"></a> [everybody\_else\_config](#input\_everybody\_else\_config) | Priority and limit for all country\_codes not covered by country\_rates. Set limit to 0 to disable the rule. | <pre>object({<br/>    limit                 = optional(number, 0)<br/>    priority              = optional(number, 80)<br/>    evaluation_window_sec = optional(number, 300)<br/>    action                = optional(string, "block") # possible actions: block, count<br/>  })</pre> | `{}` | no |
 | <a name="input_header_presence_rules"></a> [header\_presence\_rules](#input\_header\_presence\_rules) | Rules that match requests carrying any of the given headers, whatever the value (empty values included), optionally only on a URI path. See the README section 'Header presence rules'. Each rule applies its action and adds the label 'name' (awswaf:<account\_id>:webacl:<waf\_name>:<name>). | <pre>list(object({<br/>    name              = string<br/>    priority          = number<br/>    headers           = list(string)                 # header names, 1-64 characters, letters, digits, '-' and '_' only. Matched case-insensitively<br/>    action            = optional(string, "count")    # possible actions: count, block, captcha, challenge<br/>    immunity_seconds  = optional(number, 300)        # only used if action is captcha. Challenge immunity is set web ACL wide with var.challenge_immunity_seconds<br/>    oversize_handling = optional(string, "NO_MATCH") # MATCH or NO_MATCH: result when the request headers are too large for WAF to inspect (over 8 KB or 200 headers)<br/>    uri_path = optional(object({                     # null: any path<br/>      search_string         = string<br/>      positional_constraint = optional(string, "CONTAINS") # possible values: EXACTLY, STARTS_WITH, ENDS_WITH, CONTAINS, CONTAINS_WORD<br/>    }))<br/>  }))</pre> | `[]` | no |
+| <a name="input_ip_blocking"></a> [ip\_blocking](#input\_ip\_blocking) | Map of IP lists to block. Each entry creates an IP set and one block rule in the Web ACL at its 'priority', which must not conflict with any other rule priority. With a priority value below 'whitelist\_group\_priority' the IPs are blocked even when they are whitelisted; above it the whitelist wins. See the README section 'IP blocking'. | <pre>map(object({<br/>    ips                = list(string)<br/>    ip_address_version = string # possible values: IPV4, IPV6<br/>    priority           = number<br/>  }))</pre> | `{}` | no |
 | <a name="input_ip_whitelisting"></a> [ip\_whitelisting](#input\_ip\_whitelisting) | Map of configurations for whitelisting IP lists. Populate this using the ip\_list\_fetcher sub-module or with static CIDRs. Use 'insert\_header' to add custom headers to whitelisted requests (headers are prefixed automatically with `x-amzn-waf-`). | <pre>map(object({<br/>    ips                = list(string)<br/>    ip_address_version = string # possible values: IPV4, IPV6<br/>    priority           = number<br/>    insert_header      = optional(map(string), null)<br/>  }))</pre> | `{}` | no |
 | <a name="input_limit_search_requests_by_countries"></a> [limit\_search\_requests\_by\_countries](#input\_limit\_search\_requests\_by\_countries) | Limit requests on the path /search that comes from the specified list of country\_codes. Rule not deployed if list of countries is empty. | <pre>object({<br/>    priority              = optional(number, 2)<br/>    limit                 = optional(number, 100)<br/>    evaluation_window_sec = optional(number, 300)<br/>    action                = optional(string, "block") # possible actions: block, count<br/>    country_codes         = set(string)<br/>  })</pre> | <pre>{<br/>  "country_codes": [],<br/>  "limit": 100<br/>}</pre> | no |
 | <a name="input_logo_path"></a> [logo\_path](#input\_logo\_path) | Company logo path (for 429 pages) | `string` | `""` | no |
@@ -265,6 +286,7 @@ No modules.
 | Name | Description |
 | ---- | ----------- |
 | <a name="output_application_integration_url"></a> [application\_integration\_url](#output\_application\_integration\_url) | URL of the AWS WAF JavaScript SDK integration for this web ACL, used by clients to acquire challenge tokens |
+| <a name="output_blocklist_ip_set_ids"></a> [blocklist\_ip\_set\_ids](#output\_blocklist\_ip\_set\_ids) | Map of IP set name to ID created for var.ip\_blocking |
 | <a name="output_ip_set_ids"></a> [ip\_set\_ids](#output\_ip\_set\_ids) | Map of IP set name to ID created for the WAF |
 | <a name="output_web_acl_arn"></a> [web\_acl\_arn](#output\_web\_acl\_arn) | Web ACL arn |
 | <a name="output_web_acl_id"></a> [web\_acl\_id](#output\_web\_acl\_id) | WAF arn used with the cloudfront |

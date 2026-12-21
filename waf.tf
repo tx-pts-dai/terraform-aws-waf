@@ -258,6 +258,35 @@ resource "aws_wafv2_web_acl" "waf" {
   }
 
   dynamic "rule" {
+    for_each = var.ip_blocking
+    content {
+      name     = "${var.waf_name}_blocklist_${rule.key}"
+      priority = rule.value.priority
+      action {
+        block {}
+      }
+      statement {
+        ip_set_reference_statement {
+          arn = aws_wafv2_ip_set.blocklist[rule.key].arn
+          dynamic "ip_set_forwarded_ip_config" {
+            for_each = var.waf_scope == "REGIONAL" ? [1] : []
+            content {
+              header_name       = "X-Forwarded-For"
+              fallback_behavior = "NO_MATCH"
+              position          = "ANY"
+            }
+          }
+        }
+      }
+      visibility_config {
+        cloudwatch_metrics_enabled = true
+        metric_name                = "${var.waf_name}_blocklist_${rule.key}"
+        sampled_requests_enabled   = true
+      }
+    }
+  }
+
+  dynamic "rule" {
     for_each = length(var.limit_search_requests_by_countries.country_codes) > 0 ? [1] : []
     content {
       name     = "${var.waf_name}_limit_search_requests_by_countries"
@@ -1171,6 +1200,17 @@ resource "aws_wafv2_rule_group" "country_count_rules" {
 resource "aws_wafv2_ip_set" "whitelist" {
   for_each           = var.ip_whitelisting
   name               = "${var.waf_name}_whitelist_${each.key}"
+  scope              = var.waf_scope
+  ip_address_version = each.value.ip_address_version
+  addresses          = each.value.ips
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+resource "aws_wafv2_ip_set" "blocklist" {
+  for_each           = var.ip_blocking
+  name               = "${var.waf_name}_blocklist_${each.key}"
   scope              = var.waf_scope
   ip_address_version = each.value.ip_address_version
   addresses          = each.value.ips
